@@ -18,16 +18,27 @@ app.innerHTML = `
   </main>
 `;
 
-const engine = createEarthSound();
+let engine: ReturnType<typeof createEarthSound> | null = null;
 
 document.querySelector("#start")?.addEventListener("click", async () => {
-  await startEarthSound(engine);
-  const status = document.querySelector("#status");
-  if (status) status.textContent = "EARTH SOUND attivo";
+  try {
+    if (!engine) {
+      engine = createEarthSound();
+    }
+
+    await startEarthSound(engine);
+
+    const status = document.querySelector("#status");
+    if (status) status.textContent = "EARTH SOUND attivo";
+  } catch (error) {
+    const status = document.querySelector("#status");
+    if (status) status.textContent = "Errore audio: " + String(error);
+  }
 });
 
 document.querySelector("#stop")?.addEventListener("click", () => {
-  stopEarthSound(engine);
+  if (engine) stopEarthSound(engine);
+
   const status = document.querySelector("#status");
   if (status) status.textContent = "Musica fermata";
 });
