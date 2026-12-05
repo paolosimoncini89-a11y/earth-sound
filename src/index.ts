@@ -9,7 +9,7 @@ function createEarthSound(): SoundEngine {
   const audio = new AudioContext();
   const master = audio.createGain();
 
-  master.gain.value = 0.18;
+  master.gain.value = 0.7;
   master.connect(audio.destination);
 
   return { audio, master, step: 0 };
@@ -21,30 +21,30 @@ function playNote(engine: SoundEngine, frequency: number) {
   const oscillator = audio.createOscillator();
   const volume = audio.createGain();
 
-  oscillator.type = "sine";
+  oscillator.type = "triangle";
   oscillator.frequency.value = frequency;
 
-  volume.gain.setValueAtTime(0.0001, audio.currentTime);
-  volume.gain.exponentialRampToValueAtTime(
-    0.12,
-    audio.currentTime + 0.5
-  );
-  volume.gain.exponentialRampToValueAtTime(
-    0.0001,
-    audio.currentTime + 4
-  );
+  const now = audio.currentTime;
+
+  volume.gain.setValueAtTime(0.001, now);
+  volume.gain.exponentialRampToValueAtTime(0.3, now + 0.15);
+  volume.gain.exponentialRampToValueAtTime(0.001, now + 3);
 
   oscillator.connect(volume);
   volume.connect(master);
 
-  oscillator.start();
-  oscillator.stop(audio.currentTime + 4);
+  oscillator.start(now);
+  oscillator.stop(now + 3);
 }
 
 async function startEarthSound(engine: SoundEngine) {
   await engine.audio.resume();
 
-  const scale = [110, 130.81, 146.83, 164.81, 196, 220];
+  if (engine.timer) clearInterval(engine.timer);
+
+  const scale = [220, 261.63, 293.66, 329.63, 392, 440];
+
+  playNote(engine, scale[0]);
 
   engine.timer = setInterval(() => {
     const note = scale[Math.floor(Math.random() * scale.length)];
