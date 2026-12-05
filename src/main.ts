@@ -1,0 +1,33 @@
+import {
+  createEarthSound,
+  startEarthSound,
+  stopEarthSound
+} from "./index";
+
+const app = document.querySelector<HTMLDivElement>("#app");
+
+if (!app) throw new Error("App non trovata");
+
+app.innerHTML = `
+  <main style="font-family:Arial;text-align:center;padding:40px 20px;background:#101b18;color:white;min-height:80vh">
+    <h1>EARTH SOUND</h1>
+    <p>La musica nasce dalla natura.</p>
+    <button id="start">▶ Inizia</button>
+    <button id="stop">■ Ferma</button>
+    <p id="status">Pronto per iniziare</p>
+  </main>
+`;
+
+const engine = createEarthSound();
+
+document.querySelector("#start")?.addEventListener("click", async () => {
+  await startEarthSound(engine);
+  const status = document.querySelector("#status");
+  if (status) status.textContent = "EARTH SOUND attivo";
+});
+
+document.querySelector("#stop")?.addEventListener("click", () => {
+  stopEarthSound(engine);
+  const status = document.querySelector("#status");
+  if (status) status.textContent = "Musica fermata";
+});
