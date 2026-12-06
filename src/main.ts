@@ -1,3 +1,10 @@
+
+import {
+  createEarthSound,
+  startEarthSound,
+  stopEarthSound
+} from "./index";
+
 const app = document.querySelector<HTMLDivElement>("#app");
 
 if (!app) throw new Error("App non trovata");
@@ -5,36 +12,32 @@ if (!app) throw new Error("App non trovata");
 app.innerHTML = `
   <main style="font-family:Arial;text-align:center;padding:40px 20px;background:#101b18;color:white;min-height:80vh">
     <h1>EARTH SOUND</h1>
-    <p>Test audio</p>
-    <button id="test" style="font-size:22px;padding:15px">🔊 PROVA SUONO</button>
-    <p id="status">Pronto</p>
+    <p>La musica nasce dalla natura.</p>
+    <button id="start" style="font-size:20px;padding:14px">▶ Inizia</button>
+    <button id="stop" style="font-size:20px;padding:14px">■ Ferma</button>
+    <p id="status">Pronto per iniziare</p>
   </main>
 `;
 
-document.querySelector("#test")?.addEventListener("click", async () => {
-  const status = document.querySelector("#status");
+let engine: ReturnType<typeof createEarthSound> | null = null;
 
+document.querySelector("#start")?.addEventListener("click", async () => {
   try {
-    const audio = new AudioContext();
-    await audio.resume();
+    if (!engine) engine = createEarthSound();
 
-    const oscillator = audio.createOscillator();
-    const volume = audio.createGain();
+    await startEarthSound(engine);
 
-    oscillator.type = "sine";
-    oscillator.frequency.value = 440;
-    volume.gain.value = 0.5;
-
-    oscillator.connect(volume);
-    volume.connect(audio.destination);
-
-    oscillator.start();
-    oscillator.stop(audio.currentTime + 2);
-
-    if (status) status.textContent = "Test audio eseguito";
-
-    oscillator.onended = () => audio.close();
+    const status = document.querySelector("#status");
+    if (status) status.textContent = "EARTH SOUND attivo";
   } catch (error) {
-    if (status) status.textContent = "Errore: " + String(error);
+    const status = document.querySelector("#status");
+    if (status) status.textContent = "Errore audio: " + String(error);
   }
+});
+
+document.querySelector("#stop")?.addEventListener("click", () => {
+  if (engine) stopEarthSound(engine);
+
+  const status = document.querySelector("#status");
+  if (status) status.textContent = "Musica fermata";
 });
