@@ -2,10 +2,12 @@
 import { loadCello, playCello } from "./cello";
 import { loadViolin, playViolin } from "./violin";
 import { createComposer } from "./composer";
+import { createRecorder } from "./recorder";
 
 type SoundEngine = {
   audio: AudioContext;
   master: GainNode;
+  output: DynamicsCompressorNode;
   samples: Map<number, AudioBuffer>;
   cello?: AudioBuffer;
   violin?: AudioBuffer;
@@ -13,6 +15,7 @@ type SoundEngine = {
   timer?: ReturnType<typeof setTimeout>;
   stream?: MediaStream;
   input?: MediaStreamAudioSourceNode;
+  recorder?: ReturnType<typeof createRecorder>;
   running: boolean;
   session: number;
 };
@@ -47,6 +50,7 @@ function createEarthSound(): SoundEngine {
   return {
     audio,
     master,
+    output: compressor,
     samples: new Map(),
     voices: new Set(),
     running: false,
@@ -220,6 +224,18 @@ async function startEarthSound(engine: SoundEngine) {
         });
     }
 
+    let recordingWarning = "";
+
+    try {
+      engine.recorder = createRecorder(
+        engine.audio,
+        engine.output
+      );
+    } catch (error) {
+      recordingWarning = " – Registrazione non disponibile";
+      console.warn(error);
+    }
+
     let nextCello = 0;
     let nextViolin = 0;
 
@@ -312,7 +328,8 @@ async function startEarthSound(engine: SoundEngine) {
 
       if (status) {
         status.textContent =
-          "EARTH SOUND – " + music.atmosphere;
+          "EARTH SOUND – " + music.atmosphere +
+          (engine.recorder ? " – 🔴 REC" : recordingWarning);
       }
 
       engine.timer = setTimeout(
@@ -325,15 +342,16 @@ async function startEarthSound(engine: SoundEngine) {
 
   } catch (error) {
     if (session === engine.session) {
-      stopEarthSound(engine);
+      await stopEarthSound(engine);
       throw error;
     }
   }
 }
 
-function stopEarthSound(engine: SoundEngine) {
+async function stopEarthSound(engine: SoundEngine) {
   engine.running = false;
-  engine.session++;
+
+  const session = ++engine.session;
 
   if (engine.timer) clearTimeout(engine.timer);
 
@@ -350,7 +368,39 @@ function stopEarthSound(engine: SoundEngine) {
   }
 
   engine.voices.clear();
-  engine.audio.suspend();
+
+  const recorder = engine.recorder;
+  engine.recorder = undefined;
+
+  const status = document.querySelector("#status");
+
+  try {
+    if (recorder) {
+      if (status) {
+        status.textContent = "Salvataggio composizione...";
+      }
+
+      await recorder.stop();
+
+      if (status && session === engine.session) {
+        status.textContent = "💾 Composizione salvata!";
+      }
+    } else {
+      if (status && session === engine.session) {
+        status.textContent = "Musica fermata";
+      }
+    }
+
+  } catch (error) {
+    if (status && session === engine.session) {
+      status.textContent = "Errore salvataggio: " + String(error);
+    }
+
+  } finally {
+    if (session === engine.session) {
+      await engine.audio.suspend();
+    }
+  }
 }
 
 export {
