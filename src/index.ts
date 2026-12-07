@@ -2,12 +2,14 @@
 type SoundEngine = {
   audio: AudioContext;
   master: GainNode;
+  samples: Map<number, AudioBuffer>;
+  voices: Set<AudioBufferSourceNode>;
   timer?: ReturnType<typeof setTimeout>;
   stream?: MediaStream;
   running: boolean;
+  session: number;
   step: number;
   intensity: number;
-  session: number;
 };
 
 function createEarthSound(): SoundEngine {
@@ -19,53 +21,114 @@ function createEarthSound(): SoundEngine {
   master.connect(compressor);
   compressor.connect(audio.destination);
 
+  const credits = document.createElement("small");
+  credits.style.display = "block";
+  credits.style.textAlign = "center";
+  credits.style.padding = "10px";
+  credits.innerHTML = `
+    Piano: Alexander Holm – Salamander Grand Piano.
+    <a href="https://creativecommons.org/licenses/by/3.0/">
+    CC BY 3.0</a>.
+    <a href="https://github.com/Tonejs/audio/tree/master/salamander">
+    Campioni audio</a>.
+    Riproduzione con variazioni di altezza e volume.
+  `;
+  document.querySelector("main")?.appendChild(credits);
+
   return {
     audio,
     master,
+    samples: new Map(),
+    voices: new Set(),
     running: false,
+    session: 0,
     step: 0,
-    intensity: 0,
-    session: 0
+    intensity: 0
   };
 }
 
-function playNote(
+async function loadPiano(engine: SoundEngine) {
+  const base =
+    "https://tonejs.github.io/audio/salamander/";
+
+  const notes: [number, string][] = [
+    [36, "C2"],
+    [45, "A2"],
+    [48, "C3"],
+    [51, "Ds3"],
+    [54, "Fs3"],
+    [57, "A3"],
+    [60, "C4"],
+    [63, "Ds4"],
+    [66, "Fs4"],
+    [69, "A4"],
+    [72, "C5"],
+    [75, "Ds5"],
+    [78, "Fs5"]
+  ];
+
+  await Promise.all(notes.map(async ([midi, name]) => {
+    if (engine.samples.has(midi)) return;
+
+    const response = await fetch(base + name + ".mp3");
+
+    if (!response.ok) {
+      throw new Error("Campione non disponibile: " + name);
+    }
+
+    const data = await response.arrayBuffer();
+    const buffer = await engine.audio.decodeAudioData(data);
+
+    engine.samples.set(midi, buffer);
+  }));
+}
+
+function playPiano(
   engine: SoundEngine,
-  frequency: number,
+  midi: number,
   strength: number,
-  duration: number,
-  type: OscillatorType
+  delay = 0
 ) {
-  const { audio, master } = engine;
-  const oscillator = audio.createOscillator();
-  const volume = audio.createGain();
-  const now = audio.currentTime;
+  let nearest = 60;
+  let distance = Infinity;
 
-  oscillator.type = type;
-  oscillator.frequency.value = frequency;
+  for (const key of engine.samples.keys()) {
+    const difference = Math.abs(key - midi);
 
-  volume.gain.setValueAtTime(0.001, now);
+    if (difference < distance) {
+      nearest = key;
+      distance = difference;
+    }
+  }
 
-  volume.gain.exponentialRampToValueAtTime(
-    Math.max(0.002, strength),
-    now + duration * 0.2
-  );
+  const buffer = engine.samples.get(nearest);
+  if (!buffer) return;
 
-  volume.gain.exponentialRampToValueAtTime(
-    0.001,
-    now + duration
-  );
+  const source = engine.audio.createBufferSource();
+  const gain = engine.audio.createGain();
 
-  oscillator.connect(volume);
-  volume.connect(master);
+  source.buffer = buffer;
+  source.playbackRate.value =
+    Math.pow(2, (midi - nearest) / 12);
 
-  oscillator.start(now);
-  oscillator.stop(now + duration);
+  const now = engine.audio.currentTime + delay;
 
-  oscillator.onended = () => {
-    oscillator.disconnect();
-    volume.disconnect();
+  gain.gain.setValueAtTime(strength, now);
+  gain.gain.setTargetAtTime(0.001, now + 3, 1);
+
+  source.connect(gain);
+  gain.connect(engine.master);
+
+  engine.voices.add(source);
+
+  source.onended = () => {
+    engine.voices.delete(source);
+    source.disconnect();
+    gain.disconnect();
   };
+
+  source.start(now);
+  source.stop(now + 7);
 }
 
 async function startEarthSound(engine: SoundEngine) {
@@ -95,19 +158,31 @@ async function startEarthSound(engine: SoundEngine) {
 
     engine.stream = stream;
 
-    const source = engine.audio.createMediaStreamSource(stream);
-    const analyser = engine.audio.createAnalyser();
+    const input =
+      engine.audio.createMediaStreamSource(stream);
 
+    const analyser = engine.audio.createAnalyser();
     analyser.fftSize = 2048;
-    source.connect(analyser);
+
+    input.connect(analyser);
 
     const data = new Float32Array(analyser.fftSize);
 
+    const status = document.querySelector("#status");
+
+    if (status) {
+      status.textContent = "Caricamento pianoforte...";
+    }
+
+    await loadPiano(engine);
+
+    if (!engine.running || session !== engine.session) return;
+
     const chords = [
-      [130.81, 164.81, 196.00],
-      [110.00, 130.81, 164.81],
-      [87.31, 110.00, 130.81],
-      [98.00, 123.47, 146.83]
+      [48, 55, 59, 64],
+      [45, 52, 55, 60],
+      [41, 48, 52, 57],
+      [43, 50, 57, 59]
     ];
 
     function evolve() {
@@ -127,7 +202,7 @@ async function startEarthSound(engine: SoundEngine) {
       );
 
       engine.intensity =
-        engine.intensity * 0.65 + level * 0.35;
+        engine.intensity * 0.8 + level * 0.2;
 
       const energy = engine.intensity;
 
@@ -136,51 +211,37 @@ async function startEarthSound(engine: SoundEngine) {
       ];
 
       if (engine.step % 8 === 0) {
-        for (const frequency of chord) {
-          playNote(
-            engine,
-            frequency,
-            0.09,
-            9,
-            "sine"
-          );
-        }
+        chord.forEach((note, i) => {
+          playPiano(engine, note, 0.22, i * 0.12);
+        });
       }
 
       const melody = [
-        chord[0] * 2,
-        chord[1] * 2,
-        chord[2] * 2,
-        chord[0] * 4
+        chord[1] + 12,
+        chord[2] + 12,
+        chord[3],
+        chord[3] + 12
       ];
 
       const note = melody[
         Math.floor(Math.random() * melody.length)
       ];
 
-      playNote(
+      playPiano(
         engine,
         note,
-        0.12 + energy * 0.15,
-        3,
-        "triangle"
+        0.18 + energy * 0.25
       );
 
-      if (energy > 0.35) {
-        playNote(
-          engine,
-          chord[0] / 2,
-          0.1 + energy * 0.08,
-          0.8,
-          "sine"
-        );
+      if (energy > 0.4 && engine.step % 2 === 0) {
+        playPiano(engine, chord[0] - 12, 0.25);
       }
 
       engine.step++;
 
       engine.timer = setTimeout(
         evolve,
-        1500 - energy * 1150
+        1600 - energy * 1100
       );
     }
 
@@ -203,6 +264,13 @@ function stopEarthSound(engine: SoundEngine) {
   engine.stream?.getTracks().forEach(track => track.stop());
   engine.stream = undefined;
 
+  for (const voice of engine.voices) {
+    try {
+      voice.stop();
+    } catch {}
+  }
+
+  engine.voices.clear();
   engine.audio.suspend();
 }
 
