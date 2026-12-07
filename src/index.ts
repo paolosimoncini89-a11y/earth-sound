@@ -1,11 +1,13 @@
 
 import { loadCello, playCello } from "./cello";
+import { loadViolin, playViolin } from "./violin";
 
 type SoundEngine = {
   audio: AudioContext;
   master: GainNode;
   samples: Map<number, AudioBuffer>;
   cello?: AudioBuffer;
+  violin?: AudioBuffer;
   voices: Set<AudioBufferSourceNode>;
   timer?: ReturnType<typeof setTimeout>;
   stream?: MediaStream;
@@ -25,10 +27,8 @@ function createEarthSound(): SoundEngine {
   compressor.connect(audio.destination);
 
   const credits = document.createElement("small");
-
   credits.style.display = "block";
   credits.style.padding = "15px";
-
   credits.innerHTML = `
     Piano: Alexander Holm – Salamander Grand Piano.
     Violoncello: flcellogrl – Freesound.
@@ -37,7 +37,7 @@ function createEarthSound(): SoundEngine {
     <a href="https://github.com/Tonejs/audio/tree/master/salamander">
     Piano</a> |
     <a href="https://github.com/nbrosowsky/tonejs-instruments">
-    Violoncello</a>.
+    Campioni archi e crediti</a>.
     Campioni modificati in altezza e dinamica.
   `;
 
@@ -56,8 +56,7 @@ function createEarthSound(): SoundEngine {
 }
 
 async function loadPiano(engine: SoundEngine) {
-  const base =
-    "https://tonejs.github.io/audio/salamander/";
+  const base = "https://tonejs.github.io/audio/salamander/";
 
   const notes: [number, string][] = [
     [36, "C2"],
@@ -121,13 +120,13 @@ function playPiano(
   }
 
   const buffer = engine.samples.get(nearest);
+
   if (!buffer) return;
 
   const source = engine.audio.createBufferSource();
   const gain = engine.audio.createGain();
 
   source.buffer = buffer;
-
   source.playbackRate.value =
     Math.pow(2, (midi - nearest) / 12);
 
@@ -177,12 +176,10 @@ async function startEarthSound(engine: SoundEngine) {
 
     engine.stream = stream;
 
-    const input =
-      engine.audio.createMediaStreamSource(stream);
-
+    const input = engine.audio.createMediaStreamSource(stream);
     const analyser = engine.audio.createAnalyser();
-    analyser.fftSize = 2048;
 
+    analyser.fftSize = 2048;
     input.connect(analyser);
 
     const data = new Float32Array(analyser.fftSize);
@@ -207,6 +204,16 @@ async function startEarthSound(engine: SoundEngine) {
         });
     }
 
+    if (!engine.violin) {
+      loadViolin(engine.audio)
+        .then(buffer => {
+          engine.violin = buffer;
+        })
+        .catch(error => {
+          console.warn("Violino non disponibile", error);
+        });
+    }
+
     const chords = [
       [48, 55, 59, 64],
       [45, 52, 55, 60],
@@ -216,7 +223,15 @@ async function startEarthSound(engine: SoundEngine) {
 
     const celloNotes = [43, 45, 41, 43];
 
+    const violinNotes = [
+      [67, 71, 76],
+      [69, 72, 76],
+      [65, 69, 72],
+      [67, 71, 74]
+    ];
+
     let nextCello = 0;
+    let nextViolin = 0;
 
     function evolve() {
       if (!engine.running || session !== engine.session) return;
@@ -257,15 +272,10 @@ async function startEarthSound(engine: SoundEngine) {
         chord[3] + 12
       ];
 
-      const note = melody[
-        Math.floor(Math.random() * melody.length)
-      ];
+      const note =
+        melody[Math.floor(Math.random() * melody.length)];
 
-      playPiano(
-        engine,
-        note,
-        0.18 + energy * 0.25
-      );
+      playPiano(engine, note, 0.18 + energy * 0.25);
 
       if (
         engine.cello &&
@@ -284,6 +294,30 @@ async function startEarthSound(engine: SoundEngine) {
         trackVoice(engine, voice);
 
         nextCello = engine.audio.currentTime + 6;
+      }
+
+      if (
+        engine.violin &&
+        engine.step % 8 === 4 &&
+        engine.audio.currentTime >= nextViolin &&
+        Math.random() < 0.8
+      ) {
+        const notes = violinNotes[position];
+
+        const violinNote =
+          notes[Math.floor(Math.random() * notes.length)];
+
+        const voice = playViolin(
+          engine.audio,
+          engine.master,
+          engine.violin,
+          violinNote,
+          0.20 + energy * 0.08
+        );
+
+        trackVoice(engine, voice);
+
+        nextViolin = engine.audio.currentTime + 7;
       }
 
       if (energy > 0.4 && engine.step % 2 === 0) {
