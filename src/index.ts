@@ -1,8 +1,11 @@
 
+import { loadCello, playCello } from "./cello";
+
 type SoundEngine = {
   audio: AudioContext;
   master: GainNode;
   samples: Map<number, AudioBuffer>;
+  cello?: AudioBuffer;
   voices: Set<AudioBufferSourceNode>;
   timer?: ReturnType<typeof setTimeout>;
   stream?: MediaStream;
@@ -22,17 +25,22 @@ function createEarthSound(): SoundEngine {
   compressor.connect(audio.destination);
 
   const credits = document.createElement("small");
+
   credits.style.display = "block";
-  credits.style.textAlign = "center";
-  credits.style.padding = "10px";
+  credits.style.padding = "15px";
+
   credits.innerHTML = `
     Piano: Alexander Holm – Salamander Grand Piano.
+    Violoncello: flcellogrl – Freesound.
     <a href="https://creativecommons.org/licenses/by/3.0/">
     CC BY 3.0</a>.
     <a href="https://github.com/Tonejs/audio/tree/master/salamander">
-    Campioni audio</a>.
-    Riproduzione con variazioni di altezza e volume.
+    Piano</a> |
+    <a href="https://github.com/nbrosowsky/tonejs-instruments">
+    Violoncello</a>.
+    Campioni modificati in altezza e dinamica.
   `;
+
   document.querySelector("main")?.appendChild(credits);
 
   return {
@@ -73,7 +81,7 @@ async function loadPiano(engine: SoundEngine) {
     const response = await fetch(base + name + ".mp3");
 
     if (!response.ok) {
-      throw new Error("Campione non disponibile: " + name);
+      throw new Error("Campione piano: " + name);
     }
 
     const data = await response.arrayBuffer();
@@ -81,6 +89,17 @@ async function loadPiano(engine: SoundEngine) {
 
     engine.samples.set(midi, buffer);
   }));
+}
+
+function trackVoice(
+  engine: SoundEngine,
+  source: AudioBufferSourceNode
+) {
+  engine.voices.add(source);
+
+  source.addEventListener("ended", () => {
+    engine.voices.delete(source);
+  }, { once: true });
 }
 
 function playPiano(
@@ -108,6 +127,7 @@ function playPiano(
   const gain = engine.audio.createGain();
 
   source.buffer = buffer;
+
   source.playbackRate.value =
     Math.pow(2, (midi - nearest) / 12);
 
@@ -119,10 +139,9 @@ function playPiano(
   source.connect(gain);
   gain.connect(engine.master);
 
-  engine.voices.add(source);
+  trackVoice(engine, source);
 
   source.onended = () => {
-    engine.voices.delete(source);
     source.disconnect();
     gain.disconnect();
   };
@@ -171,12 +190,22 @@ async function startEarthSound(engine: SoundEngine) {
     const status = document.querySelector("#status");
 
     if (status) {
-      status.textContent = "Caricamento pianoforte...";
+      status.textContent = "Caricamento strumenti...";
     }
 
     await loadPiano(engine);
 
     if (!engine.running || session !== engine.session) return;
+
+    if (!engine.cello) {
+      loadCello(engine.audio)
+        .then(buffer => {
+          engine.cello = buffer;
+        })
+        .catch(error => {
+          console.warn("Violoncello non disponibile", error);
+        });
+    }
 
     const chords = [
       [48, 55, 59, 64],
@@ -184,6 +213,10 @@ async function startEarthSound(engine: SoundEngine) {
       [41, 48, 52, 57],
       [43, 50, 57, 59]
     ];
+
+    const celloNotes = [43, 45, 41, 43];
+
+    let nextCello = 0;
 
     function evolve() {
       if (!engine.running || session !== engine.session) return;
@@ -206,9 +239,10 @@ async function startEarthSound(engine: SoundEngine) {
 
       const energy = engine.intensity;
 
-      const chord = chords[
-        Math.floor(engine.step / 8) % chords.length
-      ];
+      const position =
+        Math.floor(engine.step / 8) % chords.length;
+
+      const chord = chords[position];
 
       if (engine.step % 8 === 0) {
         chord.forEach((note, i) => {
@@ -232,6 +266,25 @@ async function startEarthSound(engine: SoundEngine) {
         note,
         0.18 + energy * 0.25
       );
+
+      if (
+        engine.cello &&
+        engine.step % 8 === 0 &&
+        engine.audio.currentTime >= nextCello &&
+        Math.random() < 0.65 + energy * 0.3
+      ) {
+        const voice = playCello(
+          engine.audio,
+          engine.master,
+          engine.cello,
+          celloNotes[position],
+          0.24 + energy * 0.12
+        );
+
+        trackVoice(engine, voice);
+
+        nextCello = engine.audio.currentTime + 6;
+      }
 
       if (energy > 0.4 && engine.step % 2 === 0) {
         playPiano(engine, chord[0] - 12, 0.25);
