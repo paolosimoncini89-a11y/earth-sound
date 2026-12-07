@@ -1,6 +1,7 @@
 
 import { loadCello, playCello } from "./cello";
 import { loadViolin, playViolin } from "./violin";
+import { createComposer } from "./composer";
 
 type SoundEngine = {
   audio: AudioContext;
@@ -11,10 +12,9 @@ type SoundEngine = {
   voices: Set<AudioBufferSourceNode>;
   timer?: ReturnType<typeof setTimeout>;
   stream?: MediaStream;
+  input?: MediaStreamAudioSourceNode;
   running: boolean;
   session: number;
-  step: number;
-  intensity: number;
 };
 
 function createEarthSound(): SoundEngine {
@@ -29,6 +29,7 @@ function createEarthSound(): SoundEngine {
   const credits = document.createElement("small");
   credits.style.display = "block";
   credits.style.padding = "15px";
+
   credits.innerHTML = `
     Piano: Alexander Holm – Salamander Grand Piano.
     Violoncello: flcellogrl – Freesound.
@@ -49,9 +50,7 @@ function createEarthSound(): SoundEngine {
     samples: new Map(),
     voices: new Set(),
     running: false,
-    session: 0,
-    step: 0,
-    intensity: 0
+    session: 0
   };
 }
 
@@ -153,10 +152,9 @@ async function startEarthSound(engine: SoundEngine) {
   if (engine.running) return;
 
   engine.running = true;
-  engine.step = 0;
-  engine.intensity = 0;
 
   const session = ++engine.session;
+  const composer = createComposer();
 
   try {
     await engine.audio.resume();
@@ -177,17 +175,25 @@ async function startEarthSound(engine: SoundEngine) {
     engine.stream = stream;
 
     const input = engine.audio.createMediaStreamSource(stream);
+    engine.input = input;
+
     const analyser = engine.audio.createAnalyser();
 
     analyser.fftSize = 2048;
+    analyser.smoothingTimeConstant = 0.85;
+
     input.connect(analyser);
 
     const data = new Float32Array(analyser.fftSize);
 
+    const frequencies = new Uint8Array(
+      analyser.frequencyBinCount
+    );
+
     const status = document.querySelector("#status");
 
     if (status) {
-      status.textContent = "Caricamento strumenti...";
+      status.textContent = "Caricamento orchestra...";
     }
 
     await loadPiano(engine);
@@ -214,22 +220,6 @@ async function startEarthSound(engine: SoundEngine) {
         });
     }
 
-    const chords = [
-      [48, 55, 59, 64],
-      [45, 52, 55, 60],
-      [41, 48, 52, 57],
-      [43, 50, 57, 59]
-    ];
-
-    const celloNotes = [43, 45, 41, 43];
-
-    const violinNotes = [
-      [67, 71, 76],
-      [69, 72, 76],
-      [65, 69, 72],
-      [67, 71, 74]
-    ];
-
     let nextCello = 0;
     let nextViolin = 0;
 
@@ -237,6 +227,7 @@ async function startEarthSound(engine: SoundEngine) {
       if (!engine.running || session !== engine.session) return;
 
       analyser.getFloatTimeDomainData(data);
+      analyser.getByteFrequencyData(frequencies);
 
       let sum = 0;
 
@@ -244,51 +235,56 @@ async function startEarthSound(engine: SoundEngine) {
         sum += sample * sample;
       }
 
-      const level = Math.min(
+      const intensity = Math.min(
         1,
         Math.sqrt(sum / data.length) * 20
       );
 
-      engine.intensity =
-        engine.intensity * 0.8 + level * 0.2;
+      let total = 0;
+      let weighted = 0;
 
-      const energy = engine.intensity;
+      for (let i = 0; i < frequencies.length; i++) {
+        total += frequencies[i];
+        weighted += frequencies[i] * i;
+      }
 
-      const position =
-        Math.floor(engine.step / 8) % chords.length;
+      const brightness = total > 0
+        ? Math.min(
+            1,
+            weighted / total / frequencies.length * 4
+          )
+        : 0;
 
-      const chord = chords[position];
+      const music = composer.update(
+        intensity,
+        brightness
+      );
 
-      if (engine.step % 8 === 0) {
-        chord.forEach((note, i) => {
-          playPiano(engine, note, 0.22, i * 0.12);
+      if (music.newChord) {
+        music.chord.forEach((note, i) => {
+          playPiano(engine, note, 0.22, i * 0.15);
         });
       }
 
-      const melody = [
-        chord[1] + 12,
-        chord[2] + 12,
-        chord[3],
-        chord[3] + 12
-      ];
-
-      const note =
-        melody[Math.floor(Math.random() * melody.length)];
-
-      playPiano(engine, note, 0.18 + energy * 0.25);
+      if (music.playMelody) {
+        playPiano(
+          engine,
+          music.melody,
+          music.pianoVolume
+        );
+      }
 
       if (
+        music.playCello &&
         engine.cello &&
-        engine.step % 8 === 0 &&
-        engine.audio.currentTime >= nextCello &&
-        Math.random() < 0.65 + energy * 0.3
+        engine.audio.currentTime >= nextCello
       ) {
         const voice = playCello(
           engine.audio,
           engine.master,
           engine.cello,
-          celloNotes[position],
-          0.24 + energy * 0.12
+          Math.max(36, music.celloNote),
+          music.celloVolume
         );
 
         trackVoice(engine, voice);
@@ -297,22 +293,16 @@ async function startEarthSound(engine: SoundEngine) {
       }
 
       if (
+        music.playViolin &&
         engine.violin &&
-        engine.step % 8 === 4 &&
-        engine.audio.currentTime >= nextViolin &&
-        Math.random() < 0.8
+        engine.audio.currentTime >= nextViolin
       ) {
-        const notes = violinNotes[position];
-
-        const violinNote =
-          notes[Math.floor(Math.random() * notes.length)];
-
         const voice = playViolin(
           engine.audio,
           engine.master,
           engine.violin,
-          violinNote,
-          0.20 + energy * 0.08
+          music.violinNote,
+          music.violinVolume
         );
 
         trackVoice(engine, voice);
@@ -320,15 +310,14 @@ async function startEarthSound(engine: SoundEngine) {
         nextViolin = engine.audio.currentTime + 7;
       }
 
-      if (energy > 0.4 && engine.step % 2 === 0) {
-        playPiano(engine, chord[0] - 12, 0.25);
+      if (status) {
+        status.textContent =
+          "EARTH SOUND – " + music.atmosphere;
       }
-
-      engine.step++;
 
       engine.timer = setTimeout(
         evolve,
-        1600 - energy * 1100
+        music.interval
       );
     }
 
@@ -350,6 +339,9 @@ function stopEarthSound(engine: SoundEngine) {
 
   engine.stream?.getTracks().forEach(track => track.stop());
   engine.stream = undefined;
+
+  engine.input?.disconnect();
+  engine.input = undefined;
 
   for (const voice of engine.voices) {
     try {
