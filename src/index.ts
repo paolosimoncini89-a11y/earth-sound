@@ -353,13 +353,13 @@ if (status) status.textContent += " – MIC: " + micLevel + "%";
     " | M: " + Math.round(mid / Math.max(1, total) * 100) +
     " | A: " + Math.round(treble / Math.max(1, total) * 100);
 }
-    evolve();
+    }
       engine.timer = setTimeout(
         evolve,
         music.interval
       );
     }
-
+evolve();
   } catch (error) {
     if (session === engine.session) {
       await stopEarthSound(engine);
