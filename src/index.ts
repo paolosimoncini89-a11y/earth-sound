@@ -353,7 +353,6 @@ if (status) status.textContent += " – MIC: " + micLevel + "%";
     " | M: " + Math.round(mid / Math.max(1, total) * 100) +
     " | A: " + Math.round(treble / Math.max(1, total) * 100);
 }
-    }
       engine.timer = setTimeout(
         evolve,
         music.interval
