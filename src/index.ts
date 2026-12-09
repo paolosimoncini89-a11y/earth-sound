@@ -376,7 +376,7 @@ async function stopEarthSound(engine: SoundEngine) {
 
   try {
     if (recorder) {
-      if(status)status.textContent="EARTH SOUND – "+music.atmosphere+" – MIC: "+micLevel+"%"+(engine.recorder?" – 🔴 REC":recordingWarning);
+      if (status) status.textContent = "Salvataggio composizione...";
 
       await recorder.stop();
 
