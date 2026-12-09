@@ -64,13 +64,13 @@ export function createComposer() {
         atmosphere = "dinamica";
       }
     } else if (atmosphere === "dinamica") {
-      if (energy > 0.72) {
+      if (energy > 0.50) {
         atmosphere = "intensa";
       } else if (energy < 0.22) {
         atmosphere = "contemplativa";
       }
     } else {
-      if (energy < 0.55) {
+      if (energy < 0.35) {
         atmosphere = "dinamica";
       }
     }
