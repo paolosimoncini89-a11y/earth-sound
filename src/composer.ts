@@ -53,8 +53,8 @@ export function createComposer() {
     intensity: number,
     spectralBrightness = 0
   ) {
-    energy = energy * 0.94 +
-      Math.max(0, Math.min(1, intensity)) * 0.06;
+    energy = energy * 0.65 +
+      Math.max(0, Math.min(1, intensity)) * 0.35;
 
     brightness = brightness * 0.95 +
       Math.max(0, Math.min(1, spectralBrightness)) * 0.05;
