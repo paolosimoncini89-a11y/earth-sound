@@ -352,7 +352,12 @@ if (status) status.textContent += " – MIC: " + micLevel + "%";
         music.interval
       );
     }
-
+if (status) {
+  status.textContent +=
+    " | G: " + Math.round(bass / Math.max(1, total) * 100) +
+    " | M: " + Math.round(mid / Math.max(1, total) * 100) +
+    " | A: " + Math.round(treble / Math.max(1, total) * 100);
+}
     evolve();
 
   } catch (error) {
