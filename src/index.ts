@@ -347,18 +347,18 @@ for (let i = 0; i < frequencies.length; i++) {
           (engine.recorder ? " – 🔴 REC" : recordingWarning);
       }
 if (status) status.textContent += " – MIC: " + micLevel + "%";
-      engine.timer = setTimeout(
-        evolve,
-        music.interval
-      );
-    }
-if (status) {
+      if (status) {
   status.textContent +=
     " | G: " + Math.round(bass / Math.max(1, total) * 100) +
     " | M: " + Math.round(mid / Math.max(1, total) * 100) +
     " | A: " + Math.round(treble / Math.max(1, total) * 100);
 }
     evolve();
+      engine.timer = setTimeout(
+        evolve,
+        music.interval
+      );
+    }
 
   } catch (error) {
     if (session === engine.session) {
