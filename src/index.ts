@@ -255,7 +255,7 @@ async function startEarthSound(engine: SoundEngine) {
         1,
         Math.sqrt(sum / data.length) * 20
       );
-
+const micLevel = Math.round(intensity * 100);
       let total = 0;
       let weighted = 0;
 
@@ -376,9 +376,7 @@ async function stopEarthSound(engine: SoundEngine) {
 
   try {
     if (recorder) {
-      if (status) {
-        status.textContent = "Salvataggio composizione...";
-      }
+      if(status)status.textContent="EARTH SOUND – "+music.atmosphere+" – MIC: "+micLevel+"%"+(engine.recorder?" – 🔴 REC":recordingWarning);
 
       await recorder.stop();
 
