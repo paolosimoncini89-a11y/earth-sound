@@ -263,7 +263,22 @@ const micLevel = Math.round(intensity * 100);
         total += frequencies[i];
         weighted += frequencies[i] * i;
       }
+let bass = 0;
+let mid = 0;
+let treble = 0;
 
+for (let i = 0; i < frequencies.length; i++) {
+  const hz = i * engine.audio.sampleRate / analyser.fftSize;
+  const power = frequencies[i];
+
+  if (hz < 250) {
+    bass += power;
+  } else if (hz < 2000) {
+    mid += power;
+  } else {
+    treble += power;
+  }
+}
       const brightness = total > 0
         ? Math.min(
             1,
