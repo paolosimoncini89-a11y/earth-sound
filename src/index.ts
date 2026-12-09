@@ -263,22 +263,7 @@ const micLevel = Math.round(intensity * 100);
         total += frequencies[i];
         weighted += frequencies[i] * i;
       }
-let bass = 0;
-let mid = 0;
-let treble = 0;
 
-for (let i = 0; i < frequencies.length; i++) {
-  const hz = i * engine.audio.sampleRate / analyser.fftSize;
-  const power = frequencies[i];
-
-  if (hz < 250) {
-    bass += power;
-  } else if (hz < 2000) {
-    mid += power;
-  } else {
-    treble += power;
-  }
-}
       const brightness = total > 0
         ? Math.min(
             1,
@@ -347,18 +332,14 @@ for (let i = 0; i < frequencies.length; i++) {
           (engine.recorder ? " – 🔴 REC" : recordingWarning);
       }
 if (status) status.textContent += " – MIC: " + micLevel + "%";
-      if (status) {
-  status.textContent +=
-    " | G: " + Math.round(bass / Math.max(1, total) * 100) +
-    " | M: " + Math.round(mid / Math.max(1, total) * 100) +
-    " | A: " + Math.round(treble / Math.max(1, total) * 100);
-}
       engine.timer = setTimeout(
         evolve,
         music.interval
       );
     }
-evolve();
+
+    evolve();
+
   } catch (error) {
     if (session === engine.session) {
       await stopEarthSound(engine);
