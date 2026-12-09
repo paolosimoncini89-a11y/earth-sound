@@ -331,7 +331,7 @@ const micLevel = Math.round(intensity * 100);
           "EARTH SOUND – " + music.atmosphere +
           (engine.recorder ? " – 🔴 REC" : recordingWarning);
       }
-
+if (status) status.textContent += " – MIC: " + micLevel + "%";
       engine.timer = setTimeout(
         evolve,
         music.interval
